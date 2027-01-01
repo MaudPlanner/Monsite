@@ -29,6 +29,7 @@
 
         var email = formulaire.email.value.trim();
         var prenom = formulaire.prenom.value.trim();
+        var parcours = formulaire.parcours.checked;
         var newsletter = formulaire.newsletter.checked;
         var leurre = formulaire.site_web.value.trim();
 
@@ -43,6 +44,12 @@
             return;
         }
 
+        if (!parcours) {
+            afficherMessage("Coche la case pour recevoir ton résultat par email.", "erreur");
+            formulaire.parcours.focus();
+            return;
+        }
+
         bouton.disabled = true;
         bouton.textContent = "Ça part...";
 
@@ -52,6 +59,7 @@
             body: JSON.stringify({
                 email: email,
                 prenom: prenom,
+                parcours: parcours,
                 newsletter: newsletter,
                 site_web: leurre
             })

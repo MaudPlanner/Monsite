@@ -2,9 +2,11 @@
    via Resend (déjà utilisé par Maud pour les emails de connexion/accès
    de ses autres produits). Cet envoi est systématique.
 
-   Si la case newsletter est cochée, ajoute aussi la contact à la liste
-   Brevo "Newsletter Maud Planner" (finalité RGPD distincte de l'accès à
-   l'outil, voir v2/politique-de-confidentialite.html article 4-5).
+   La case "parcours" (obligatoire côté formulaire) ajoute la contact à
+   la liste Brevo "Crash Test - Parcours", qui déclenche la séquence mail.
+   La case newsletter (facultative) l'ajoute en plus à la liste
+   "Newsletter Maud Planner" (finalité RGPD distincte, voir
+   v2/politique-de-confidentialite.html article 4-5).
    L'ajout à Brevo est best-effort : s'il échoue, la visiteuse reçoit
    quand même son accès à l'outil, on ne bloque jamais là-dessus.
 
@@ -40,6 +42,7 @@ exports.handler = async function (event) {
 
     const email = String(donnees.email || "").trim().toLowerCase();
     const prenom = String(donnees.prenom || "").trim();
+    const parcours = Boolean(donnees.parcours);
     const newsletter = Boolean(donnees.newsletter);
     const leurre = String(donnees.site_web || "").trim();
 
@@ -87,33 +90,39 @@ exports.handler = async function (event) {
         return reponseErreur(502, "Impossible d'envoyer ton accès pour le moment.");
     }
 
-    if (newsletter) {
-        await inscrireNewsletterBrevo(email, prenom);
+    if (parcours || newsletter) {
+        await inscrireBrevo(email, prenom, parcours, newsletter);
     }
 
     return reponseSucces();
 };
 
-async function inscrireNewsletterBrevo(email, prenom) {
+async function inscrireBrevo(email, prenom, parcours, newsletter) {
     const cleApiBrevo = process.env.BREVO_API_KEY;
     const idListe = process.env.BREVO_LIST_ID;
     const idListeCrashTest = process.env.BREVO_LIST_ID_CRASHTEST;
 
-    if (!cleApiBrevo || !idListe) {
-        console.error("Case newsletter cochée mais BREVO_API_KEY et/ou BREVO_LIST_ID absents des variables d'environnement Netlify.");
+    if (!cleApiBrevo) {
+        console.error("BREVO_API_KEY absent des variables d'environnement Netlify : contact non ajoutée à Brevo.");
         return;
     }
 
-    // Deux listes : la newsletter générale (contenu Maud Planner au sens
-    // large), et une liste dédiée au parcours Crash Test qui sert de
-    // déclencheur à l'automation Brevo des emails 3/4. Sans la liste
-    // dédiée, l'automation se déclencherait pour n'importe qui rejoint la
-    // newsletter par un autre canal, sans avoir fait le Crash Test.
-    const listIds = [Number(idListe)];
-    if (idListeCrashTest) {
-        listIds.push(Number(idListeCrashTest));
-    } else {
-        console.error("BREVO_LIST_ID_CRASHTEST absent des variables d'environnement Netlify : contact ajouté à la newsletter générale uniquement, l'automation Crash Test ne se déclenchera pas.");
+    // Liste "Crash Test - Parcours" : déclenche la séquence mail, pour
+    // toutes celles qui ont coché la case obligatoire. Liste newsletter :
+    // seulement si la case facultative est cochée.
+    const listIds = [];
+    if (parcours) {
+        if (idListeCrashTest) {
+            listIds.push(Number(idListeCrashTest));
+        } else {
+            console.error("BREVO_LIST_ID_CRASHTEST absent des variables d'environnement Netlify : la séquence Crash Test ne se déclenchera pas.");
+        }
+    }
+    if (newsletter && idListe) {
+        listIds.push(Number(idListe));
+    }
+    if (listIds.length === 0) {
+        return;
     }
 
     try {
@@ -134,7 +143,7 @@ async function inscrireNewsletterBrevo(email, prenom) {
 
         if (!reponseBrevo.ok) {
             const detailErreur = await reponseBrevo.text();
-            console.error("Erreur Brevo (ajout à la liste newsletter) :", reponseBrevo.status, detailErreur);
+            console.error("Erreur Brevo (ajout aux listes) :", reponseBrevo.status, detailErreur);
         }
     } catch (erreur) {
         console.error("Erreur réseau vers Brevo :", erreur);
